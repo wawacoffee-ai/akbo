@@ -67,6 +67,7 @@ main{flex:1;width:100%;max-width:1240px;margin:0 auto;padding:20px 20px 120px}
 .none{color:var(--mute);padding:60px 0;text-align:center}
 
 /* ---------- 진행 / 토스트 / 모달 ---------- */
+#titleSt[hidden]{display:none}
 #prog{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));z-index:20;width:min(520px,calc(100% - 32px));background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.2);display:flex;gap:12px;align-items:center}
 #prog .bar{height:6px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:6px}
 #prog .bar i{display:block;height:100%;background:var(--acc);width:0}
@@ -127,7 +128,7 @@ main{flex:1;width:100%;max-width:1240px;margin:0 auto;padding:20px 20px 120px}
   <header class="top">
     <div class="row1">
       <h1>악보함</h1>
-      <span class="chip" id="mode">불러오는 중…</span>
+      <span class="chip" id="mode">불러오는 중…</span><span class="chip" id="titleSt" hidden></span>
       <button class="btn pri" id="addBtn" title="악보 추가"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>추가</button>
       <button class="btn" id="allBtn" aria-label="전체 악보 목록"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".8"/><circle cx="4.5" cy="12" r=".8"/><circle cx="4.5" cy="18" r=".8"/></svg>전체 목록</button>
       <button class="btn" id="selBtn">선택</button>
@@ -426,6 +427,8 @@ async function knownPrints() {
   return out;
 }
 
+/* 제목은 보통 맨 위에 있으므로 위쪽 30%만, 폭 900px로 줄여서 읽음 (읽을 글자가 적을수록 빠름) */
+const TOP_FRAC = 0.3, TOP_W = 900;
 async function makePage(file, detect, known) {
   const {im, done} = await loadImg(file);
   try {
@@ -435,7 +438,7 @@ async function makePage(file, detect, known) {
     if (detect && !isSheetMusic(im)) return null;
     const full = drawScaled(im, W, H, 2200, 2200);
     const th = drawScaled(im, W, H, 420, 600);
-    const top = drawScaled(im, W, H, 1100, 700, 0, Math.round(H * 0.4));
+    const top = drawScaled(im, W, H, TOP_W, 600, 0, Math.round(H * TOP_FRAC));
     const [fb, tb, topb] = await Promise.all([toBlob(full, .86), toBlob(th, .75), toBlob(top, .8)]);
     const [img, thid] = [await store.upload(fb), await store.upload(tb)];
     if (known) known.push(fp);
@@ -507,7 +510,7 @@ async function titleByOcr(topBlob) {
   for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) {
     const text = (l.text || '').replace(/\s+/g, ' ').trim();
     const letters = (text.match(/[가-힣A-Za-z]/g) || []).length;
-    if (l.confidence < 45 || letters < 2 || NOT_TITLE.test(text)) continue;
+    if (l.confidence < 45 || letters < 2 || (letters < 3 && l.confidence < 80) || NOT_TITLE.test(text)) continue;
     lines.push({text, conf: l.confidence, h: l.bbox.y1 - l.bbox.y0, cx: (l.bbox.x0 + l.bbox.x1) / 2, y: l.bbox.y0});
   }
   if (!lines.length) return '';
@@ -558,6 +561,34 @@ function showProg() {
 }
 $('#progStop').onclick = () => { if (job) job.stop = true; };
 
+/* 제목 읽기는 사진 가져오기와 따로, 뒤에서 하나씩 진행 (가져오기를 막지 않음) */
+const titleJobs = []; let titleCur = null, titleBusy = false, titleTotal = 0, titleDone = 0;
+function titleStatus() {
+  const el = $('#titleSt'); if (!el) return;
+  const left = titleJobs.length + (titleBusy ? 1 : 0);
+  el.hidden = !left; el.textContent = left ? `제목 읽는 중 ${titleDone + 1}/${titleTotal}` : '';
+}
+function queueTitle(sc, top) {
+  if (!titleBusy && !titleJobs.length) { titleTotal = 0; titleDone = 0; }
+  titleJobs.push([sc, top]); titleTotal++; titleStatus(); runTitles();
+}
+async function runTitles() {
+  if (titleBusy) return; titleBusy = true;
+  while (titleJobs.length) {
+    titleStatus();
+    const [sc, top] = titleJobs.shift(); titleCur = sc;
+    let t = '';
+    try { t = await recognizeTitle(top); if (!t) t = await readTitleOf(sc, 0.45); } catch (e) {}
+    if (scores.includes(sc)) {
+      if (sc.title === '제목 인식 중…' || sc.pending) sc.title = t || fallbackTitle();
+      sc.pending = false; await store.put(sc).catch(() => {});
+      renderHome(); if (view && view.sc.id === sc.id) $('#vTitle').textContent = sc.title;
+    }
+    titleDone++; titleCur = null;
+  }
+  titleBusy = false; titleStatus();
+}
+
 /* files: File[], mode: 'each' | 'one' | {append: scoreId}, detect: 악보 아닌 사진 제외 */
 async function importFiles(files, mode, detect) {
   if (job) { toast('이미 가져오는 중입니다'); return; }
@@ -596,16 +627,11 @@ async function importFiles(files, mode, detect) {
     }
     if (groupScore) { added = 1; titleQueue.push([groupScore, groupTop]); }
     dupes = job.dupes;
-    job.label = '제목을 읽는 중'; job.total = titleQueue.length; job.done = 0; job.skipped = 0; showProg();
-    for (const [sc, top] of titleQueue) {
-      const t = job.stop ? '' : await recognizeTitle(top);
-      sc.title = t || fallbackTitle(); sc.pending = false;
-      await store.put(sc); job.done++; showProg(); renderHome();
-    }
+    for (const [sc, top] of titleQueue) queueTitle(sc, top);
   } catch (e) {
     toast('저장 중 문제가 생겼습니다: ' + (e && e.message || e));
   } finally {
-    for (const sc of scores) if (sc.pending) { sc.pending = false; if (sc.title === '제목 인식 중…') { sc.title = fallbackTitle(); store.put(sc).catch(() => {}); } }
+    for (const sc of scores) if (sc.pending && sc !== titleCur && !titleJobs.some(j => j[0] === sc)) { sc.pending = false; if (sc.title === '제목 인식 중…') { sc.title = fallbackTitle(); store.put(sc).catch(() => {}); } }
     job = null; showProg(); renderHome();
     if (mode && mode.append) { if (view) openScore(view.sc.id, true); toast(`페이지 ${added}장을 추가했습니다${dupes ? ` (이미 있는 이미지 ${dupes}장은 건너뜀)` : ''}`); }
     else toast(`악보 ${added}개를 추가했습니다${dupes ? ` · 이미 있는 이미지 ${dupes}장은 건너뜀` : ''}${failed ? ` (저장하지 못한 사진 ${failed}장${firstErr ? ': ' + firstErr : ''})` : ''}`);
@@ -722,10 +748,10 @@ async function renameScore(sc) {
   if (t) { sc.title = t; sc.auto = false; sc.updated = Date.now(); await store.put(sc); renderHome(); if (view && view.sc.id === sc.id) $('#vTitle').textContent = t; }
 }
 
-async function readTitleOf(sc) {
+async function readTitleOf(sc, frac = TOP_FRAC) {
   const b = await store.blob(sc.pages[0].img);
   const {im, done} = await loadImg(b);
-  const top = await toBlob(drawScaled(im, im.naturalWidth, im.naturalHeight, 1100, 700, 0, Math.round(im.naturalHeight * .4)), .8);
+  const top = await toBlob(drawScaled(im, im.naturalWidth, im.naturalHeight, TOP_W, frac > .35 ? 800 : 600, 0, Math.round(im.naturalHeight * frac)), .8);
   done();
   return recognizeTitle(top);
 }
@@ -1264,12 +1290,15 @@ async function start() {
     toast('목록을 불러오지 못했습니다. 잠시 후 다시 열어 주세요.');
     scores = [];
   }
+  for (const sc of scores) if (sc.pending) { sc.pending = false; if (sc.title === '제목 인식 중…') { sc.title = fallbackTitle(); store.put(sc).catch(() => {}); } }
   renderHome();
   sample = await useCap('sample', 10000);
+  /* 기기 안 글자 인식 엔진을 미리 띄워 두어, 첫 제목을 읽을 때 기다리지 않게 함 */
+  if (!sample) setTimeout(() => getOcr().catch(() => {}), 1500);
   try { if (sample && sample.limits && !(await sample.limits()).images) sample = null; } catch (e) {}
 }
 start();
-window.__akbo = {get store() { return store; }, get scores() { return scores; }, deleteScores};
+window.__akbo = {get store() { return store; }, get scores() { return scores; }, deleteScores, readTitleOf, diag};
 }
 </script>
 </body>
