@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="회의록">
+<meta name="theme-color" content="#b8f5d0">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>회의록</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{--bg:#fff;--ink:#0b0b0b;--mute:#6a6a6a;--line:#e4e4e4;--soft:#f4f4f4;--mint:#b8f5d0;--mint2:#7fe3a9;--rec:#e5383b}
+@media(prefers-color-scheme:dark){:root{--bg:#0d0d0d;--ink:#f2f2f2;--mute:#9a9a9a;--line:#262626;--soft:#181818}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Pretendard,"Apple SD Gothic Neo",system-ui,sans-serif;overflow-x:clip}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px;background:var(--soft);font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid #2bb673;outline-offset:2px}
+.app{min-height:100%;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+/* 날짜 띠 */
+header{background:var(--mint);color:#0b0b0b;padding:14px 16px 12px}
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em;flex:1}
+.datebtn{background:#0b0b0b;color:#fff;font-weight:700;position:relative;overflow:hidden}
+.datebtn input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.ib{width:44px;padding:0;display:grid;place-items:center;background:#0000000d;color:#0b0b0b}
+.ib svg{width:22px;height:22px}
+.week{display:flex;gap:6px;align-items:center;margin-top:12px}
+.days{flex:1;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.day{min-height:62px;padding:6px 2px;border-radius:14px;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#0b0b0b;font-weight:500}
+.day small{font-size:12px;opacity:.65}
+.day b{font-size:20px;font-weight:800;line-height:1}
+.day i{display:flex;gap:3px;height:6px}
+.day i u{width:6px;height:6px;border-radius:50%;background:#0b0b0b;text-decoration:none}
+.day.today{box-shadow:inset 0 0 0 2px #0b0b0b33}
+.day[aria-pressed=true]{background:#0b0b0b;color:#fff}
+.day[aria-pressed=true] i u{background:var(--mint)}
+.sun small,.sun b{color:#c62828}.day[aria-pressed=true].sun b,.day[aria-pressed=true].sun small{color:#ffb3b3}
+/* 본문 */
+main{flex:1;display:grid;grid-template-columns:300px minmax(0,1fr);gap:0}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}aside{border-right:0!important;border-bottom:1px solid var(--line)}}
+aside{border-right:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:8px}
+aside h2{margin:0;font-size:15px;color:var(--mute);font-weight:600}
+#newBtn{background:#0b0b0b;color:#fff;min-height:50px;font-size:17px}
+@media(prefers-color-scheme:dark){#newBtn{background:var(--mint);color:#0b0b0b}}
+.item{text-align:left;padding:12px 14px;border:1px solid var(--line);background:var(--bg);display:block;width:100%;min-height:60px}
+.item[aria-current=true]{border-color:var(--ink);box-shadow:inset 5px 0 0 var(--mint2)}
+.item b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item span{font-size:13px;color:var(--mute);font-weight:500}
+.empty{color:var(--mute);font-size:15px;padding:8px 2px}
+section{padding:18px 22px 60px}
+#blank{color:var(--mute);padding:40px 0;font-size:17px}
+.head{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#title{flex:1 1 260px;font-size:26px;font-weight:800;border:0;border-bottom:2px solid var(--line);background:transparent;padding:6px 0;border-radius:0}
+#title:focus{border-color:var(--ink);outline:0}
+#mDate{border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 10px;background:var(--bg);font-size:16px}
+.rec{margin-top:18px;padding:18px;border-radius:20px;background:var(--soft);display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+#recBtn{min-height:64px;padding:0 26px;border-radius:999px;background:var(--rec);color:#fff;font-size:18px;display:flex;align-items:center;gap:10px}
+#recBtn i{width:16px;height:16px;border-radius:50%;background:#fff}
+#recBtn.on{background:#0b0b0b}
+@media(prefers-color-scheme:dark){#recBtn.on{background:#f2f2f2;color:#0b0b0b}#recBtn.on i{background:var(--rec)}}
+#recBtn.on i{border-radius:3px;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){#recBtn.on i{animation:none}}
+#timer{font:800 32px/1 ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums}
+#level{width:90px;height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+#level b{display:block;height:100%;width:0;background:var(--mint2);transition:width .1s}
+#recState{flex:1 1 220px;font-size:14px;color:var(--mute)}
+.opt{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);margin-top:10px}
+.opt input{width:22px;height:22px;accent-color:#2bb673}
+.sec{margin-top:26px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.sec h3{margin:0;font-size:16px}
+.meta{color:var(--mute);font-size:13px;font-weight:500}
+.recs{display:flex;flex-direction:column;gap:8px}
+.r{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:14px}
+.r audio{flex:1 1 260px;height:44px}
+.r span{font-size:14px;font-weight:600;min-width:120px}
+.r button{min-height:40px;padding:0 12px;font-size:14px}
+textarea{width:100%;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--bg);font-size:16px;line-height:1.7;resize:vertical}
+#transcript{min-height:200px}
+#minutes{min-height:260px}
+#partial{color:var(--mute);font-size:15px;min-height:1.5em;margin-top:6px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.pri{background:var(--mint);color:#0b0b0b}
+.danger{background:transparent;color:var(--rec);border:1px solid currentColor}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#0b0b0b;color:#fff;padding:12px 18px;border-radius:999px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:60}
+#toast.show{opacity:1}
+.modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.dlg{background:var(--bg);border-radius:20px;padding:20px;width:min(560px,100%);max-height:100%;overflow:auto}
+.dlg h3{margin:0 0 8px;font-size:20px}
+.dlg input[type=password],.dlg input[type=text]{width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--bg)}
+.dlg p{font-size:14px;color:var(--mute)}
+.foot{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.storage{font-size:12px;color:var(--mute);margin-top:auto;padding-top:14px;line-height:1.5}
+.storage button{min-height:36px;font-size:13px;padding:0 10px;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="bar">
+    <h1>회의록</h1>
+    <button class="ib" id="todayBtn" aria-label="오늘로" style="width:auto;padding:0 12px;font-size:14px">오늘</button>
+    <label class="datebtn" style="display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px"><span id="dateLabel"></span>&nbsp;▾<input type="date" id="pick" aria-label="날짜 고르기"></label>
+    <button class="ib" id="setBtn" aria-label="설정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </div>
+  <div class="week">
+    <button class="ib" id="prevW" aria-label="이전 주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <div class="days" id="days" role="group" aria-label="날짜"></div>
+    <button class="ib" id="nextW" aria-label="다음 주"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+  </div>
+</header>
+<main>
+  <aside>
+    <button id="newBtn">+ 이 날짜에 새 회의</button>
+    <h2 id="listTitle"></h2>
+    <div id="list"></div>
+    <div class="storage" id="storage"></div>
+  </aside>
+  <section>
+    <div id="blank">이 날짜에는 회의가 없습니다. 왼쪽의 <b>+ 이 날짜에 새 회의</b>를 눌러 시작하세요.</div>
+    <div id="body" hidden>
+      <div class="head">
+        <input id="title" aria-label="회의 제목" placeholder="회의 제목을 적어 주세요">
+        <input id="mDate" type="date" aria-label="회의 날짜">
+      </div>
+      <div class="rec">
+        <button id="recBtn" type="button"><i></i><span>녹음 시작</span></button>
+        <div id="timer">00:00</div>
+        <div id="level" aria-hidden="true"><b></b></div>
+        <div id="recState">녹음 버튼을 누르면 마이크 사용을 한 번 허락해 주세요.</div>
+      </div>
+      <label class="opt"><input type="checkbox" id="sttOn" checked> 녹음하면서 말한 내용을 글로 받아 적기</label>
+
+      <div class="sec">
+        <div class="row"><h3>녹음 파일</h3><span class="meta" id="recMeta"></span></div>
+        <div class="recs" id="recs"></div>
+      </div>
+
+      <div class="sec">
+        <div class="row"><h3>받아 적은 내용</h3><span class="meta" id="saved"></span></div>
+        <textarea id="transcript" placeholder="녹음하면 말한 내용이 여기에 적힙니다. 직접 고치거나 붙여 넣어도 됩니다."></textarea>
+        <div id="partial" aria-live="polite"></div>
+      </div>
+
+      <div class="sec">
+        <div class="row">
+          <h3>회의록</h3>
+          <div class="btns">
+            <button id="sumBtn" class="pri">AI로 회의록 정리</button>
+            <button id="copyBtn">복사</button>
+          </div>
+        </div>
+        <textarea id="minutes" placeholder="‘AI로 회의록 정리’를 누르면 요약, 논의 사항, 결정 사항, 할 일이 여기에 정리됩니다. 직접 써도 됩니다."></textarea>
+        <p class="note" id="sumNote"></p>
+      </div>
+
+      <div class="sec row">
+        <span></span>
+        <div class="btns"><button id="delBtn" class="danger">이 회의 삭제</button><span id="confirm" hidden class="btns"><span style="align-self:center">녹음 파일까지 모두 지울까요?</span><button id="delYes" class="danger">삭제</button><button id="delNo">취소</button></span></div>
+      </div>
+    </div>
+  </section>
+</main>
+</div>
+
+<div class="modal" id="setDlg" hidden role="dialog" aria-modal="true" aria-labelledby="setT">
+  <div class="dlg">
+    <h3 id="setT">설정</h3>
+    <p><b>AI 회의록 정리</b>에는 Claude API 키가 필요합니다. <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>에서 만든 키를 넣어 주세요. 키는 이 패드에만 저장되고, 정리할 때 Anthropic에만 보내집니다. 키가 없으면 ‘복사해서 Claude에 붙여넣기’ 방식으로 정리할 수 있습니다.</p>
+    <input type="password" id="keyIn" placeholder="sk-ant-..." autocomplete="off">
+    <p style="margin-top:16px"><b>백업</b>: 모든 회의(녹음 포함)를 파일 하나로 내보내거나, 내보낸 파일을 다시 불러올 수 있습니다.</p>
+    <div class="btns"><button id="expBtn">전체 내보내기</button><button id="impBtn">불러오기</button><input type="file" id="impFile" accept=".json,application/json" hidden></div>
+    <div class="foot"><button id="setClose">닫기</button><button id="setSave" class="pri">저장</button></div>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const WD=['일','월','화','수','목','금','토'];
+const pad=n=>String(n).padStart(2,'0');
+const dstr=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parseD=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const TODAY=dstr(new Date());
+const clock=(t=new Date())=>pad(t.getHours())+':'+pad(t.getMinutes());
+const fmt=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600);return(h?h+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60)};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2800)};
+const label=s=>{const d=parseD(s);return `${d.getMonth()+1}월 ${d.getDate()}일 (${WD[d.getDay()]})`};
+
+/* ---------- 패드 안 저장소 (IndexedDB) ---------- */
+const DB={
+  async init(){
+    this.db=await new Promise((res,rej)=>{const r=indexedDB.open('meeting-minutes',1);
+      r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('meetings',{keyPath:'id'});d.createObjectStore('audio')};
+      r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+  },
+  tx(st,mode,fn){return new Promise((res,rej)=>{const t=this.db.transaction(st,mode);const r=fn(t.objectStore(st));
+    t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('저장 공간 부족'))})},
+  all(){return this.tx('meetings','readonly',s=>s.getAll())},
+  put(m){return this.tx('meetings','readwrite',s=>s.put(JSON.parse(JSON.stringify(m))))},
+  del(id){return this.tx('meetings','readwrite',s=>s.delete(id))},
+  /* Safari는 Blob 저장이 불안정할 때가 있어 바이트로 저장 */
+  async putAudio(id,blob){const buf=await blob.arrayBuffer();return this.tx('audio','readwrite',s=>s.put({type:blob.type,buf},id))},
+  async getAudio(id){const v=await this.tx('audio','readonly',s=>s.get(id));return v?new Blob([v.buf],{type:v.type}):null},
+  delAudio(id){return this.tx('audio','readwrite',s=>s.delete(id))}
+};
+
+let meetings={},curDate=TODAY,weekStart=null,cur=null;
+const urls={};
+let saveT=null;
+
+function startOfWeek(s){const d=parseD(s);const k=(d.getDay()+6)%7;d.setDate(d.getDate()-k);return d}
+const ofDate=d=>Object.values(meetings).filter(m=>m.date===d).sort((a,b)=>a.created.localeCompare(b.created));
+
+function queueSave(m){$('saved').textContent='저장 중…';clearTimeout(saveT);const id=m.id;saveT=setTimeout(async()=>{try{if(meetings[id])await DB.put(meetings[id]);$('saved').textContent='패드에 저장됨 '+clock()}catch(e){$('saved').textContent='저장 실패: 공간이 부족할 수 있어요'}},600)}
+async function saveNow(m){clearTimeout(saveT);try{await DB.put(m);$('saved').textContent='패드에 저장됨 '+clock()}catch(e){toast('저장하지 못했습니다')}}
+
+/* ---------- 그리기 ---------- */
+function renderWeek(){
+  if(!weekStart)weekStart=startOfWeek(curDate);
+  let h='';
+  for(let i=0;i<7;i++){const d=new Date(weekStart);d.setDate(d.getDate()+i);const s=dstr(d),n=ofDate(s).length;
+    h+=`<button class="day${s===TODAY?' today':''}${d.getDay()===0?' sun':''}" data-d="${s}" aria-pressed="${s===curDate}" aria-label="${label(s)}, 회의 ${n}건"><small>${WD[d.getDay()]}</small><b>${d.getDate()}</b><i>${'<u></u>'.repeat(Math.min(n,3))}</i></button>`}
+  $('days').innerHTML=h;
+  $('dateLabel').textContent=label(curDate);$('pick').value=curDate;
+}
+function renderList(){
+  const ms=ofDate(curDate);
+  $('listTitle').textContent=`${label(curDate)} 회의 ${ms.length}건`;
+  $('list').innerHTML=ms.length?ms.map(m=>`<button class="item" data-id="${m.id}" aria-current="${m.id===cur}"><b></b><span>${clock(new Date(m.created))} 시작 · 녹음 ${m.recs.length}개${m.minutes?' · 회의록 있음':''}</span></button>`).join(''):'<div class="empty">아직 없습니다.</div>';
+  $('list').querySelectorAll('.item').forEach(b=>{b.querySelector('b').textContent=meetings[b.dataset.id].title||'제목 없는 회의'});
+}
+function renderDetail(){
+  const m=meetings[cur];
+  $('blank').hidden=!!m;$('body').hidden=!m;
+  if(!m)return;
+  if(document.activeElement!==$('title'))$('title').value=m.title;
+  $('mDate').value=m.date;
+  if(document.activeElement!==$('transcript'))$('transcript').value=m.transcript;
+  if(document.activeElement!==$('minutes'))$('minutes').value=m.minutes;
+  if(!rec.on)$('timer').textContent=fmt(m.recs.reduce((a,r)=>a+(r.dur||0),0));
+  renderRecs();
+  $('confirm').hidden=true;$('delBtn').hidden=false;
+  $('sumNote').textContent=apiKey()?'녹음을 마친 뒤 누르면 AI가 회의록을 정리합니다.':'API 키가 없으면 버튼을 눌렀을 때 내용이 복사됩니다. Claude 앱에 붙여 넣고, 받은 회의록을 위 칸에 붙여 넣으세요. (키는 오른쪽 위 설정에서)';
+  $('sumBtn').textContent=apiKey()?'AI로 회의록 정리':'복사해서 Claude에 붙여넣기';
+}
+async function renderRecs(){
+  const m=meetings[cur];if(!m)return;
+  const total=m.recs.reduce((a,r)=>a+(r.dur||0),0),size=m.recs.reduce((a,r)=>a+(r.size||0),0);
+  $('recMeta').textContent=m.recs.length?`${m.recs.length}개 · ${fmt(total)} · ${(size/1048576).toFixed(1)}MB`:'';
+  const box=$('recs');
+  if(!m.recs.length){box.innerHTML='<div class="empty">아직 녹음이 없습니다.</div>';return}
+  box.innerHTML=m.recs.map((r,i)=>`<div class="r" data-r="${r.id}"><span>${i+1}번 · ${clock(new Date(r.start))} · ${fmt(r.dur)}</span><audio controls preload="metadata"></audio><button data-act="save">파일로 저장</button><button data-act="del" class="danger">지우기</button></div>`).join('');
+  for(const r of m.recs){
+    const el=box.querySelector(`[data-r="${r.id}"] audio`);if(!el)continue;
+    if(!urls[r.id]){const b=await DB.getAudio(r.id).catch(()=>null);if(b)urls[r.id]=URL.createObjectURL(b)}
+    if(urls[r.id])el.src=urls[r.id];
+  }
+}
+function renderAll(){renderWeek();renderList();renderDetail()}
+
+function go(d){if(rec.on){toast('녹음 중에는 날짜를 바꿀 수 없어요');return}curDate=d;const ws=startOfWeek(d);if(!weekStart||ws.getTime()!==weekStart.getTime())weekStart=ws;const ms=ofDate(d);cur=ms.length?ms[ms.length-1].id:null;renderAll()}
+
+/* ---------- 녹음 ---------- */
+const rec={on:false,stream:null,mr:null,chunks:[],id:null,start:0,base:0,tick:null,stt:null,wake:null,ana:null,ctx:null,partialSave:null};
+function pickType(){const c=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/aac'];if(!window.MediaRecorder)return null;for(const t of c)if(MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))return t;return ''}
+async function startRec(){
+  const m=meetings[cur];if(!m)return;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){$('recState').textContent='이 브라우저는 녹음을 지원하지 않습니다. iPad의 Safari나 Chrome 최신 버전에서 열어 주세요.';return}
+  try{rec.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}
+  catch(e){$('recState').textContent='마이크를 쓸 수 없습니다. 설정 > Safari > 마이크에서 허용해 주세요.';return}
+  const type=pickType();
+  try{rec.mr=type?new MediaRecorder(rec.stream,{mimeType:type,audioBitsPerSecond:64000}):new MediaRecorder(rec.stream)}catch(e){rec.mr=new MediaRecorder(rec.stream)}
+  rec.chunks=[];rec.id='a'+uid();rec.start=Date.now();rec.base=m.recs.reduce((a,r)=>a+(r.dur||0),0);rec.meeting=m.id;
+  rec.mr.ondataavailable=e=>{if(e.data&&e.data.size)rec.chunks.push(e.data)};
+  rec.mr.start(1000);rec.on=true;
+  m.recs.push({id:rec.id,start:new Date(rec.start).toISOString(),dur:0,size:0,type:rec.mr.mimeType||type||'audio/mp4'});
+  m.transcript=(m.transcript.trim()?m.transcript.replace(/\s+$/,'')+'\n\n':'')+`[${clock()} 녹음 ${m.recs.length}번 시작]\n`;
+  $('transcript').value=m.transcript;await saveNow(m);
+  setRecUI(true);renderList();
+  rec.tick=setInterval(()=>{$('timer').textContent=fmt(rec.base+(Date.now()-rec.start)/1000)},500);
+  // 30초마다 지금까지 녹음한 부분을 패드에 저장 (앱이 꺼져도 잃지 않게)
+  rec.partialSave=setInterval(()=>savePartial(false),30000);
+  try{if(navigator.wakeLock)rec.wake=await navigator.wakeLock.request('screen')}catch(e){}
+  meter();
+  if($('sttOn').checked)startSTT();
+}
+async function savePartial(final){
+  const m=meetings[rec.meeting];if(!m)return;
+  const r=m.recs.find(x=>x.id===rec.id);if(!r||!rec.chunks.length)return;
+  const blob=new Blob(rec.chunks,{type:r.type});
+  r.dur=Math.round((Date.now()-rec.start)/1000);r.size=blob.size;
+  try{await DB.putAudio(rec.id,blob);await DB.put(m)}catch(e){if(final)toast('녹음을 저장하지 못했습니다. 패드 저장 공간을 확인해 주세요.')}
+  if(final){if(urls[rec.id])URL.revokeObjectURL(urls[rec.id]);urls[rec.id]=URL.createObjectURL(blob)}
+}
+async function stopRec(){
+  if(!rec.on)return;
+  rec.on=false;clearInterval(rec.tick);clearInterval(rec.partialSave);
+  stopSTT();
+  await new Promise(res=>{rec.mr.onstop=res;try{rec.mr.stop()}catch(e){res()}});
+  rec.stream.getTracks().forEach(t=>t.stop());
+  try{rec.ctx&&rec.ctx.close()}catch(e){}
+  try{rec.wake&&rec.wake.release()}catch(e){}rec.wake=null;
+  await savePartial(true);
+  const m=meetings[rec.meeting];
+  if(m){m.transcript=m.transcript.replace(/\s+$/,'')+`\n[${clock()} 녹음 끝]`;await saveNow(m)}
+  setRecUI(false);$('partial').textContent='';$('level').firstChild.style.width='0';
+  $('recState').textContent='녹음을 패드에 저장했습니다. 아래에서 바로 들을 수 있어요.';
+  renderList();renderDetail();
+}
+function setRecUI(on){
+  $('recBtn').classList.toggle('on',on);$('recBtn').querySelector('span').textContent=on?'녹음 끝내기':'녹음 시작';
+  if(on)$('recState').textContent='녹음 중입니다. 화면을 켜 둔 채로 두세요. (화면이 꺼지면 녹음이 멈출 수 있어요)';
+  $('newBtn').disabled=on;$('delBtn').disabled=on;
+}
+function meter(){
+  try{const C=window.AudioContext||window.webkitAudioContext;rec.ctx=new C();const src=rec.ctx.createMediaStreamSource(rec.stream);const an=rec.ctx.createAnalyser();an.fftSize=512;src.connect(an);const buf=new Uint8Array(an.fftSize);
+    const loop=()=>{if(!rec.on)return;an.getByteTimeDomainData(buf);let mx=0;for(const v of buf)mx=Math.max(mx,Math.abs(v-128));$('level').firstChild.style.width=Math.min(100,mx*1.6)+'%';requestAnimationFrame(loop)};loop()}catch(e){}
+}
+/* 받아쓰기 (브라우저 음성 인식) */
+function startSTT(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){$('partial').textContent='이 브라우저는 받아쓰기를 지원하지 않아요. 녹음은 계속됩니다.';return}
+  const s=new SR();s.lang='ko-KR';s.continuous=true;s.interimResults=true;rec.stt=s;
+  s.onresult=e=>{let interim='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)appendText(r[0].transcript);else interim+=r[0].transcript}$('partial').textContent=interim};
+  s.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){rec.stt=null;$('partial').textContent='받아쓰기가 허용되지 않았어요. 녹음은 계속됩니다.'}};
+  s.onend=()=>{if(rec.on&&rec.stt===s){setTimeout(()=>{if(rec.on&&rec.stt===s)try{s.start()}catch(e){}},300)}};
+  try{s.start()}catch(e){}
+}
+function stopSTT(){const s=rec.stt;rec.stt=null;if(s)try{s.stop()}catch(e){}}
+function appendText(t){
+  const m=meetings[rec.meeting];if(!m||!t.trim())return;
+  m.transcript=m.transcript.replace(/\s+$/,'')+(m.transcript.endsWith(']')?'\n':' ')+t.trim();
+  if(m.id===cur){const ta=$('transcript');if(document.activeElement!==ta){ta.value=m.transcript;ta.scrollTop=ta.scrollHeight}}
+  queueSave(m);
+}
+
+/* ---------- AI 회의록 ---------- */
+const apiKey=()=>{try{return localStorage.getItem('mm-key')||''}catch(e){return''}};
+function prompt(m){return `당신은 한국어 회의록 작성 전문가입니다. 아래는 회의 중 음성 인식으로 받아 적은 내용이라 오류가 있을 수 있습니다. 문맥으로 바로잡되 없는 내용은 지어내지 마세요.
+
+회의 제목: ${m.title||'(제목 없음)'}
+회의 날짜: ${label(m.date)}
+
+아래 형식 그대로, 한국어 회의록만 출력하세요.
+
+■ 회의 개요
+- 제목:
+- 일시:
+- 참석자: (언급된 이름, 모르면 '확인 필요')
+
+■ 요약
+(3~5문장)
+
+■ 주요 논의 사항
+1. 주제
+   - 핵심 내용
+
+■ 결정 사항
+-
+
+■ 할 일
+- 할 일 / 담당: / 기한:
+
+■ 다음 일정 · 보류 사항
+-
+
+받아 적은 내용:
+"""
+${m.transcript.trim()}
+"""`}
+async function summarize(){
+  const m=meetings[cur];if(!m)return;
+  if(m.transcript.replace(/\[[^\]]*\]/g,'').trim().length<20){toast('정리할 내용이 너무 적어요. 먼저 녹음하거나 입력해 주세요.');return}
+  if(rec.on)await stopRec();
+  const key=apiKey();
+  if(!key){
+    try{await navigator.clipboard.writeText(prompt(m));toast('복사했어요. Claude 앱에 붙여 넣으세요.')}catch(e){toast('복사하지 못했어요')}
+    return;
+  }
+  const btn=$('sumBtn');btn.disabled=true;btn.textContent='정리하는 중…';$('sumNote').textContent='AI가 회의 내용을 정리하고 있어요. 30초~1분쯤 걸립니다.';
+  try{
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:4000,messages:[{role:'user',content:prompt(m)}]})});
+    const j=await r.json();
+    if(!r.ok)throw new Error(j.error&&j.error.message||('HTTP '+r.status));
+    const text=(j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('\n').trim();
+    m.minutes=text;$('minutes').value=text;await saveNow(m);renderList();
+    $('sumNote').textContent='정리 완료. 직접 고칠 수 있어요. 받아 적은 내용을 고친 뒤 다시 누르면 새로 정리합니다.';
+  }catch(e){$('sumNote').textContent='정리하지 못했어요: '+e.message+' (설정에서 API 키를 확인해 주세요)'}
+  btn.disabled=false;btn.textContent='AI로 회의록 정리';
+}
+
+/* ---------- 내보내기 / 불러오기 ---------- */
+const b64=async blob=>{const buf=new Uint8Array(await blob.arrayBuffer());let s='';for(let i=0;i<buf.length;i+=32768)s+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));return btoa(s)};
+async function share(blob,name){
+  const file=new File([blob],name,{type:blob.type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+}
+async function exportAll(){
+  const out={app:'meeting-minutes',v:1,meetings:Object.values(meetings),audio:{}};
+  for(const m of out.meetings)for(const r of m.recs){const b=await DB.getAudio(r.id);if(b)out.audio[r.id]={type:b.type,data:await b64(b)}}
+  await share(new Blob([JSON.stringify(out)],{type:'application/json'}),`회의록-백업-${TODAY}.json`);
+}
+async function importAll(file){
+  try{const j=JSON.parse(await file.text());if(j.app!=='meeting-minutes')throw 0;
+    let n=0;for(const m of j.meetings){if(meetings[m.id])continue;for(const r of m.recs){const a=j.audio[r.id];if(a){const bin=atob(a.data),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);await DB.putAudio(r.id,new Blob([u],{type:a.type}))}}meetings[m.id]=m;await DB.put(m);n++}
+    toast(`회의 ${n}개를 불러왔어요`);renderAll();
+  }catch(e){toast('불러올 수 없는 파일이에요')}
+}
+
+/* ---------- 이벤트 ---------- */
+$('days').onclick=e=>{const b=e.target.closest('[data-d]');if(b)go(b.dataset.d)};
+$('prevW').onclick=()=>{weekStart.setDate(weekStart.getDate()-7);renderWeek()};
+$('nextW').onclick=()=>{weekStart.setDate(weekStart.getDate()+7);renderWeek()};
+$('todayBtn').onclick=()=>go(TODAY);
+$('pick').onchange=e=>{if(e.target.value)go(e.target.value)};
+$('list').onclick=e=>{const b=e.target.closest('.item');if(!b)return;if(rec.on){toast('녹음을 먼저 끝내 주세요');return}cur=b.dataset.id;renderList();renderDetail()};
+$('newBtn').onclick=async()=>{
+  const n=ofDate(curDate).length+1;
+  const m={id:'m'+uid(),date:curDate,title:'',created:new Date().toISOString(),transcript:'',minutes:'',recs:[]};
+  meetings[m.id]=m;cur=m.id;await saveNow(m);renderAll();$('title').placeholder=`회의 ${n} 제목을 적어 주세요`;$('title').focus();
+};
+$('title').oninput=e=>{const m=meetings[cur];if(!m)return;m.title=e.target.value;queueSave(m);renderList()};
+$('mDate').onchange=async e=>{const m=meetings[cur];if(!m||!e.target.value||rec.on)return;m.date=e.target.value;await saveNow(m);curDate=m.date;weekStart=startOfWeek(curDate);renderAll()};
+$('transcript').oninput=e=>{const m=meetings[cur];if(!m)return;m.transcript=e.target.value;queueSave(m)};
+$('minutes').oninput=e=>{const m=meetings[cur];if(!m)return;m.minutes=e.target.value;queueSave(m);};
+$('recBtn').onclick=()=>{rec.on?stopRec():startRec()};
+$('sumBtn').onclick=summarize;
+$('copyBtn').onclick=async()=>{const m=meetings[cur];const t=m.minutes.trim()?`${m.title}\n${label(m.date)}\n\n${m.minutes}`:m.transcript;try{await navigator.clipboard.writeText(t);toast(m.minutes.trim()?'회의록을 복사했어요':'받아 적은 내용을 복사했어요')}catch(e){toast('복사하지 못했어요')}};
+$('recs').onclick=async e=>{
+  const b=e.target.closest('button[data-act]');if(!b)return;const m=meetings[cur];const id=b.closest('[data-r]').dataset.r;const r=m.recs.find(x=>x.id===id);
+  if(b.dataset.act==='save'){const blob=await DB.getAudio(id);if(!blob){toast('파일이 없어요');return}const ext=/mp4|aac/.test(blob.type)?'m4a':'webm';await share(blob,`${m.date} ${m.title||'회의'} ${m.recs.indexOf(r)+1}.${ext}`)}
+  else if(b.dataset.act==='del'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='정말 지우기';setTimeout(()=>{b.dataset.sure='';b.textContent='지우기'},3000);return}
+    m.recs=m.recs.filter(x=>x.id!==id);await DB.delAudio(id);if(urls[id]){URL.revokeObjectURL(urls[id]);delete urls[id]}await saveNow(m);renderList();renderDetail()}
+};
+$('delBtn').onclick=()=>{$('delBtn').hidden=true;$('confirm').hidden=false};
+$('delNo').onclick=()=>{$('delBtn').hidden=false;$('confirm').hidden=true};
+$('delYes').onclick=async()=>{const m=meetings[cur];for(const r of m.recs)await DB.delAudio(r.id).catch(()=>{});await DB.del(m.id);delete meetings[m.id];const ms=ofDate(curDate);cur=ms.length?ms[ms.length-1].id:null;renderAll();toast('삭제했어요')};
+$('setBtn').onclick=()=>{$('keyIn').value=apiKey();$('setDlg').hidden=false};
+$('setClose').onclick=()=>{$('setDlg').hidden=true};
+$('setSave').onclick=()=>{try{localStorage.setItem('mm-key',$('keyIn').value.trim())}catch(e){}$('setDlg').hidden=true;renderDetail();toast('저장했어요')};
+$('expBtn').onclick=()=>exportAll().catch(()=>toast('내보내지 못했어요'));
+$('impBtn').onclick=()=>$('impFile').click();
+$('impFile').onchange=e=>{const f=e.target.files[0];if(f)importAll(f);e.target.value=''};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&rec.on)savePartial(false);if(document.visibilityState==='visible'&&rec.on&&navigator.wakeLock&&!rec.wake)navigator.wakeLock.request('screen').then(w=>rec.wake=w).catch(()=>{})});
+window.addEventListener('pagehide',()=>{if(rec.on)savePartial(false)});
+
+/* ---------- 시작 ---------- */
+(async()=>{
+  renderWeek();
+  try{await DB.init();for(const m of await DB.all())meetings[m.id]=m}
+  catch(e){$('storage').textContent='이 브라우저에서는 저장할 수 없어요. 개인정보 보호(비공개) 모드를 끄고 열어 주세요.'}
+  {const ms=ofDate(curDate);cur=ms.length?ms[ms.length-1].id:null}
+  renderAll();
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
+  const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  async function storageInfo(){let t='모든 회의와 녹음은 이 패드 안에만 저장됩니다.';
+    try{const e=await navigator.storage.estimate();t+=` 사용 중 ${(e.usage/1048576).toFixed(0)}MB.`}catch(e){}
+    if(!standalone)t+=' 공유 버튼 → ‘홈 화면에 추가’로 설치해서 쓰면 기록이 지워지지 않고 더 안전합니다.';
+    $('storage').textContent=t;}
+  storageInfo();
+})();
+}
+</script>
+</body>
+</html>
