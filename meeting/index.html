@@ -224,13 +224,13 @@ const DB={
 
 let meetings={},curDate=TODAY,weekStart=null,cur=null;
 const urls={};
-let saveT=null;
+const saveT={};let shownId=null;
 
 function startOfWeek(s){const d=parseD(s);const k=(d.getDay()+6)%7;d.setDate(d.getDate()-k);return d}
 const ofDate=d=>Object.values(meetings).filter(m=>m.date===d).sort((a,b)=>a.created.localeCompare(b.created));
 
-function queueSave(m){$('saved').textContent='저장 중…';clearTimeout(saveT);const id=m.id;saveT=setTimeout(async()=>{try{if(meetings[id])await DB.put(meetings[id]);$('saved').textContent='패드에 저장됨 '+clock()}catch(e){$('saved').textContent='저장 실패: 공간이 부족할 수 있어요'}},600)}
-async function saveNow(m){clearTimeout(saveT);try{await DB.put(m);$('saved').textContent='패드에 저장됨 '+clock()}catch(e){toast('저장하지 못했습니다')}}
+function queueSave(m){$('saved').textContent='저장 중…';const id=m.id;clearTimeout(saveT[id]);saveT[id]=setTimeout(async()=>{delete saveT[id];try{if(meetings[id])await DB.put(meetings[id]);$('saved').textContent='패드에 저장됨 '+clock()}catch(e){$('saved').textContent='저장 실패: 공간이 부족할 수 있어요'}},600)}
+async function saveNow(m){clearTimeout(saveT[m.id]);delete saveT[m.id];try{await DB.put(m);$('saved').textContent='패드에 저장됨 '+clock()}catch(e){toast('저장하지 못했습니다')}}
 
 /* ---------- 그리기 ---------- */
 function renderWeek(){
@@ -250,12 +250,14 @@ function renderList(){
 function renderDetail(){
   const m=meetings[cur];
   $('blank').hidden=!!m;$('body').hidden=!m;
-  if(!m)return;
-  if(document.activeElement!==$('title'))$('title').value=m.title;
+  if(!m){shownId=null;const a=document.activeElement;if(a&&a.blur)a.blur();return}
+  const fresh=m.id!==shownId;shownId=m.id;
+  if(fresh){const a=document.activeElement;if(a&&['title','transcript','minutes','pIn'].includes(a.id))a.blur();$('pIn').value='';$('partial').textContent=''}
+  if(fresh||document.activeElement!==$('title'))$('title').value=m.title;
   $('mDate').value=m.date;
   renderPeople();
-  if(document.activeElement!==$('transcript'))$('transcript').value=m.transcript;
-  if(document.activeElement!==$('minutes'))$('minutes').value=m.minutes;
+  if(fresh||document.activeElement!==$('transcript'))$('transcript').value=m.transcript;
+  if(fresh||document.activeElement!==$('minutes'))$('minutes').value=m.minutes;
   if(!rec.on)$('timer').textContent=fmt(m.recs.reduce((a,r)=>a+(r.dur||0),0));
   renderRecs();
   $('confirm').hidden=true;$('delBtn').hidden=false;
@@ -469,7 +471,7 @@ $('recs').onclick=async e=>{
 };
 $('delBtn').onclick=()=>{$('delBtn').hidden=true;$('confirm').hidden=false};
 $('delNo').onclick=()=>{$('delBtn').hidden=false;$('confirm').hidden=true};
-$('delYes').onclick=async()=>{const m=meetings[cur];for(const r of m.recs)await DB.delAudio(r.id).catch(()=>{});await DB.del(m.id);delete meetings[m.id];const ms=ofDate(curDate);cur=ms.length?ms[ms.length-1].id:null;renderAll();toast('삭제했어요')};
+$('delYes').onclick=async()=>{const m=meetings[cur];clearTimeout(saveT[m.id]);delete saveT[m.id];delete meetings[m.id];for(const r of m.recs)await DB.delAudio(r.id).catch(()=>{});await DB.del(m.id);delete meetings[m.id];const ms=ofDate(curDate);cur=ms.length?ms[ms.length-1].id:null;renderAll();toast('삭제했어요')};
 $('setBtn').onclick=()=>{$('setDlg').hidden=false};
 $('setClose').onclick=()=>{$('setDlg').hidden=true};
 $('expBtn').onclick=()=>exportAll().catch(()=>toast('내보내지 못했어요'));
