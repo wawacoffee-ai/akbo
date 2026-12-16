@@ -155,11 +155,12 @@ textarea{width:100%;border:1px solid var(--line);border-radius:14px;padding:14px
         <div class="row">
           <h3>회의록</h3>
           <div class="btns">
-            <button id="sumBtn" class="pri">AI로 회의록 정리</button>
+            <button id="sumBtn" class="pri">① 복사해서 Claude에 보내기</button>
+            <button id="pasteBtn" class="pri">② 정리된 회의록 붙여넣기</button>
             <button id="copyBtn">복사</button>
           </div>
         </div>
-        <textarea id="minutes" placeholder="‘AI로 회의록 정리’를 누르면 요약, 논의 사항, 결정 사항, 할 일이 여기에 정리됩니다. 직접 써도 됩니다."></textarea>
+        <textarea id="minutes" placeholder="Claude에서 받은 회의록을 여기에 붙여 넣으세요. 직접 써도 됩니다. 자동으로 패드에 저장돼요."></textarea>
         <p class="note" id="sumNote"></p>
       </div>
 
@@ -175,11 +176,9 @@ textarea{width:100%;border:1px solid var(--line);border-radius:14px;padding:14px
 <div class="modal" id="setDlg" hidden role="dialog" aria-modal="true" aria-labelledby="setT">
   <div class="dlg">
     <h3 id="setT">설정</h3>
-    <p><b>AI 회의록 정리</b>에는 Claude API 키가 필요합니다. <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>에서 만든 키를 넣어 주세요. 키는 이 패드에만 저장되고, 정리할 때 Anthropic에만 보내집니다. 키가 없으면 ‘복사해서 Claude에 붙여넣기’ 방식으로 정리할 수 있습니다.</p>
-    <input type="password" id="keyIn" placeholder="sk-ant-..." autocomplete="off">
-    <p style="margin-top:16px"><b>백업</b>: 모든 회의(녹음 포함)를 파일 하나로 내보내거나, 내보낸 파일을 다시 불러올 수 있습니다.</p>
+    <p><b>백업</b>: 모든 회의(녹음 포함)를 파일 하나로 내보내거나, 내보낸 파일을 다시 불러올 수 있습니다.</p>
     <div class="btns"><button id="expBtn">전체 내보내기</button><button id="impBtn">불러오기</button><input type="file" id="impFile" accept=".json,application/json" hidden></div>
-    <div class="foot"><button id="setClose">닫기</button><button id="setSave" class="pri">저장</button></div>
+    <div class="foot"><button id="setClose" class="pri">닫기</button></div>
   </div>
 </div>
 <div id="toast" role="status"></div>
@@ -252,8 +251,7 @@ function renderDetail(){
   if(!rec.on)$('timer').textContent=fmt(m.recs.reduce((a,r)=>a+(r.dur||0),0));
   renderRecs();
   $('confirm').hidden=true;$('delBtn').hidden=false;
-  $('sumNote').textContent=apiKey()?'녹음을 마친 뒤 누르면 AI가 회의록을 정리합니다.':'API 키가 없으면 버튼을 눌렀을 때 내용이 복사됩니다. Claude 앱에 붙여 넣고, 받은 회의록을 위 칸에 붙여 넣으세요. (키는 오른쪽 위 설정에서)';
-  $('sumBtn').textContent=apiKey()?'AI로 회의록 정리':'복사해서 Claude에 붙여넣기';
+  $('sumNote').textContent='① 버튼을 누르면 받아 적은 내용이 정리 요청문과 함께 복사돼요. Claude 앱에 붙여 넣고, 받은 답을 복사한 뒤 ② 버튼(또는 칸을 길게 눌러 붙여넣기)으로 넣으세요.';
 }
 async function renderRecs(){
   const m=meetings[cur];if(!m)return;
@@ -346,8 +344,7 @@ function appendText(t){
   queueSave(m);
 }
 
-/* ---------- AI 회의록 ---------- */
-const apiKey=()=>{try{return localStorage.getItem('mm-key')||''}catch(e){return''}};
+/* ---------- 회의록 (Claude에 복사 → 붙여넣기) ---------- */
 function prompt(m){return `당신은 한국어 회의록 작성 전문가입니다. 아래는 회의 중 음성 인식으로 받아 적은 내용이라 오류가 있을 수 있습니다. 문맥으로 바로잡되 없는 내용은 지어내지 마세요.
 
 회의 제목: ${m.title||'(제목 없음)'}
@@ -384,23 +381,17 @@ async function summarize(){
   const m=meetings[cur];if(!m)return;
   if(m.transcript.replace(/\[[^\]]*\]/g,'').trim().length<20){toast('정리할 내용이 너무 적어요. 먼저 녹음하거나 입력해 주세요.');return}
   if(rec.on)await stopRec();
-  const key=apiKey();
-  if(!key){
-    try{await navigator.clipboard.writeText(prompt(m));toast('복사했어요. Claude 앱에 붙여 넣으세요.')}catch(e){toast('복사하지 못했어요')}
-    return;
-  }
-  const btn=$('sumBtn');btn.disabled=true;btn.textContent='정리하는 중…';$('sumNote').textContent='AI가 회의 내용을 정리하고 있어요. 30초~1분쯤 걸립니다.';
-  try{
-    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-      body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:4000,messages:[{role:'user',content:prompt(m)}]})});
-    const j=await r.json();
-    if(!r.ok)throw new Error(j.error&&j.error.message||('HTTP '+r.status));
-    const text=(j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('\n').trim();
-    m.minutes=text;$('minutes').value=text;await saveNow(m);renderList();
-    $('sumNote').textContent='정리 완료. 직접 고칠 수 있어요. 받아 적은 내용을 고친 뒤 다시 누르면 새로 정리합니다.';
-  }catch(e){$('sumNote').textContent='정리하지 못했어요: '+e.message+' (설정에서 API 키를 확인해 주세요)'}
-  btn.disabled=false;btn.textContent='AI로 회의록 정리';
+  try{await navigator.clipboard.writeText(prompt(m));toast('복사했어요. Claude 앱에 붙여 넣으세요.')}catch(e){toast('복사하지 못했어요')}
 }
+async function pasteMinutes(){
+  const m=meetings[cur];if(!m)return;
+  let t='';try{t=await navigator.clipboard.readText()}catch(e){}
+  if(!t||!t.trim()){toast('붙여 넣을 내용이 없어요. 회의록 칸을 길게 눌러 붙여넣기 해 주세요.');$('minutes').focus();return}
+  if(m.minutes.trim()&&!confirmPaste.armed){confirmPaste.armed=true;$('pasteBtn').textContent='한 번 더 누르면 바꿔요';setTimeout(()=>{confirmPaste.armed=false;$('pasteBtn').textContent='② 정리된 회의록 붙여넣기'},3000);return}
+  confirmPaste.armed=false;$('pasteBtn').textContent='② 정리된 회의록 붙여넣기';
+  m.minutes=t.trim();$('minutes').value=m.minutes;await saveNow(m);renderList();toast('회의록을 저장했어요');
+}
+const confirmPaste={armed:false};
 
 /* ---------- 내보내기 / 불러오기 ---------- */
 const b64=async blob=>{const buf=new Uint8Array(await blob.arrayBuffer());let s='';for(let i=0;i<buf.length;i+=32768)s+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));return btoa(s)};
@@ -439,6 +430,7 @@ $('transcript').oninput=e=>{const m=meetings[cur];if(!m)return;m.transcript=e.ta
 $('minutes').oninput=e=>{const m=meetings[cur];if(!m)return;m.minutes=e.target.value;queueSave(m);};
 $('recBtn').onclick=()=>{rec.on?stopRec():startRec()};
 $('sumBtn').onclick=summarize;
+$('pasteBtn').onclick=pasteMinutes;
 $('copyBtn').onclick=async()=>{const m=meetings[cur];const t=m.minutes.trim()?`${m.title}\n${label(m.date)}\n\n${m.minutes}`:m.transcript;try{await navigator.clipboard.writeText(t);toast(m.minutes.trim()?'회의록을 복사했어요':'받아 적은 내용을 복사했어요')}catch(e){toast('복사하지 못했어요')}};
 $('recs').onclick=async e=>{
   const b=e.target.closest('button[data-act]');if(!b)return;const m=meetings[cur];const id=b.closest('[data-r]').dataset.r;const r=m.recs.find(x=>x.id===id);
@@ -449,9 +441,8 @@ $('recs').onclick=async e=>{
 $('delBtn').onclick=()=>{$('delBtn').hidden=true;$('confirm').hidden=false};
 $('delNo').onclick=()=>{$('delBtn').hidden=false;$('confirm').hidden=true};
 $('delYes').onclick=async()=>{const m=meetings[cur];for(const r of m.recs)await DB.delAudio(r.id).catch(()=>{});await DB.del(m.id);delete meetings[m.id];const ms=ofDate(curDate);cur=ms.length?ms[ms.length-1].id:null;renderAll();toast('삭제했어요')};
-$('setBtn').onclick=()=>{$('keyIn').value=apiKey();$('setDlg').hidden=false};
+$('setBtn').onclick=()=>{$('setDlg').hidden=false};
 $('setClose').onclick=()=>{$('setDlg').hidden=true};
-$('setSave').onclick=()=>{try{localStorage.setItem('mm-key',$('keyIn').value.trim())}catch(e){}$('setDlg').hidden=true;renderDetail();toast('저장했어요')};
 $('expBtn').onclick=()=>exportAll().catch(()=>toast('내보내지 못했어요'));
 $('impBtn').onclick=()=>$('impFile').click();
 $('impFile').onchange=e=>{const f=e.target.files[0];if(f)importAll(f);e.target.value=''};
@@ -459,6 +450,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 window.addEventListener('pagehide',()=>{if(rec.on)savePartial(false)});
 
 /* ---------- 시작 ---------- */
+try{localStorage.removeItem('mm-key')}catch(e){}
 (async()=>{
   renderWeek();
   try{await DB.init();for(const m of await DB.all())meetings[m.id]=m}
