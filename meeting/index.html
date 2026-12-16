@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>회의록</title>
-<meta name="app-version" content="2026-12-16.8">
+<meta name="app-version" content="2026-12-16.9">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
 <style>
 :root{--bg:#fff;--ink:#0b0b0b;--mute:#6a6a6a;--line:#e4e4e4;--soft:#f4f4f4;--mint:#b8f5d0;--mint2:#7fe3a9;--rec:#e5383b}
@@ -212,7 +212,7 @@ textarea{width:100%;border:1px solid var(--line);border-radius:14px;padding:14px
   <div class="dlg">
     <h3 id="setT">설정</h3>
     <p><b>녹음 파일 받아쓰기 모델</b></p>
-    <select id="modelSel"><option value="onnx-community/whisper-small">보통 (추천, 처음 한 번 약 250~450MB 내려받기)</option><option value="onnx-community/whisper-base">빠름 (덜 정확, 약 100~200MB)</option></select>
+    <select id="modelSel"><option value="onnx-community/whisper-base">기본 (추천, 처음 한 번 약 150MB 내려받기)</option><option value="onnx-community/whisper-small">더 정확 (느림, 약 250~400MB · 패드에서 멈출 수 있음)</option></select>
     <p style="margin-top:16px"><b>백업</b>: 모든 회의(녹음 포함)를 파일 하나로 내보내거나, 내보낸 파일을 다시 불러올 수 있습니다.</p>
     <div class="btns"><button id="expBtn">전체 내보내기</button><button id="impBtn">불러오기</button><input type="file" id="impFile" accept=".json,application/json" hidden></div>
     <div class="foot"><button id="setClose" class="pri">닫기</button></div>
@@ -506,21 +506,35 @@ $('delNo').onclick=()=>{$('delBtn').hidden=false;$('confirm').hidden=true};
 $('delYes').onclick=async()=>{const m=meetings[cur];clearTimeout(saveT[m.id]);delete saveT[m.id];delete meetings[m.id];for(const r of m.recs)await DB.delAudio(r.id).catch(()=>{});await DB.del(m.id);delete meetings[m.id];const ms=ofDate(curDate);cur=ms.length?ms[ms.length-1].id:null;renderAll();toast('삭제했어요')};
 $('setBtn').onclick=()=>{$('setDlg').hidden=false};
 $('setClose').onclick=()=>{$('setDlg').hidden=true};
-const getModel=()=>{try{return localStorage.getItem('mm-model')||'onnx-community/whisper-small'}catch(e){return 'onnx-community/whisper-small'}};
+const BASE='onnx-community/whisper-base';
+const getModel=()=>{try{return localStorage.getItem('mm-model2')||BASE}catch(e){return BASE}};
 $('modelSel').value=getModel();
-$('modelSel').onchange=e=>{try{localStorage.setItem('mm-model',e.target.value)}catch(err){}};
+const setModel=v=>{try{localStorage.setItem('mm-model2',v)}catch(err){}$('modelSel').value=v};
+$('modelSel').onchange=e=>setModel(e.target.value);
 
 /* ---------- 녹음 파일 받아쓰기 (패드 안 Whisper) ---------- */
-let worker=null,pending=null,job=null;
+let worker=null,pending=null,job=null,lastProg=0,dlOpen=true;
 function getWorker(){
   if(!worker){
     worker=new Worker('stt-worker.js',{type:'module'});
     worker.onmessage=e=>{const d=e.data;
-      if(d.type==='download'){if(job){const mb=x=>(x/1048576).toFixed(0);jobUI('음성 인식 모델 내려받는 중 (처음 한 번만) '+mb(d.loaded)+' / '+(d.total?mb(d.total):'?')+'MB',d.total?d.loaded/d.total:0)}return}
+      if(d.type==='download'){lastProg=Date.now();dlOpen=!(d.total&&d.loaded>=d.total);if(job){const mb=x=>(x/1048576).toFixed(0);jobUI('음성 인식 모델 내려받는 중 (처음 한 번만) '+mb(d.loaded)+' / '+(d.total?mb(d.total):'?')+'MB',d.total?d.loaded/d.total:0)}return}
       if(pending){const p=pending;pending=null;d.type==='error'?p.rej(new Error(d.message)):p.res(d)}};
     worker.onerror=e=>{if(pending){const p=pending;pending=null;p.rej(new Error('받아쓰기 엔진을 시작하지 못했어요'))}worker=null};
   }
   return worker;
+}
+// 내려받기가 90초 동안 전혀 늘지 않으면 멈춘 걸로 보고 엔진을 새로 시작
+function loadModel(model){
+  lastProg=Date.now();dlOpen=false;
+  return new Promise((res,rej)=>{
+    const iv=setInterval(()=>{
+      if(dlOpen&&Date.now()-lastProg>90000){clearInterval(iv);
+        try{worker&&worker.terminate()}catch(e){}worker=null;pending=null;
+        const err=new Error('모델 내려받기가 멈췄어요. 와이파이를 확인하고 다시 눌러 주세요');err.stalled=true;rej(err)}
+    },3000);
+    ask({type:'load',model}).then(d=>{clearInterval(iv);res(d)},e=>{clearInterval(iv);rej(e)});
+  });
 }
 const ask=(msg,tr)=>new Promise((res,rej)=>{pending={res,rej};getWorker().postMessage(msg,tr||[])});
 function jobUI(msg,frac){$('job').hidden=false;$('jobMsg').textContent=msg;if(frac!=null)$('jobBar').firstChild.style.width=Math.round(frac*100)+'%'}
@@ -563,7 +577,12 @@ async function fileSTT(mid,rid){
     const blob=await DB.getAudio(rid);if(!blob)throw new Error('녹음 파일이 없어요');
     const data=await decode16k(blob);
     jobUI('음성 인식 모델 준비 중… (처음에는 내려받느라 몇 분 걸릴 수 있어요)',0);
-    const ready=await ask({type:'load',model:getModel()});
+    let ready;
+    try{ready=await loadModel(getModel())}
+    catch(e){
+      if(e.stalled&&getModel()!==BASE){setModel(BASE);jobUI('큰 모델이 패드에서 멈춰서, 기본 모델로 바꿔 다시 받을게요…',0);ready=await loadModel(BASE)}
+      else throw e;
+    }
     const parts=splitAudio(data);
     m.transcript=(m.transcript.trim()?m.transcript.replace(/\s+$/,'')+'\n\n':'')+`[녹음 ${no}번 파일 받아쓰기]\n`;
     if(m.id===cur)$('transcript').value=m.transcript;await saveNow(m);
