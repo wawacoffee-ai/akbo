@@ -99,6 +99,17 @@ textarea{width:100%;border:1px solid var(--line);border-radius:14px;padding:14px
 .note{font-size:13px;color:var(--mute);margin:8px 0 0}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#0b0b0b;color:#fff;padding:12px 18px;border-radius:999px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:60}
 #toast.show{opacity:1}
+.srch{align-items:flex-start;padding-top:calc(40px + env(safe-area-inset-top))}
+.srch .dlg{width:min(720px,100%);max-height:85vh;display:flex;flex-direction:column}
+.sbar{display:flex;gap:8px}
+#sIn{flex:1;min-height:50px;border:2px solid var(--ink);border-radius:14px;padding:0 14px;font-size:17px;background:var(--bg)}
+#sMeta{font-size:13px;color:var(--mute);margin:10px 2px 6px}
+#sRes{overflow:auto;display:flex;flex-direction:column;gap:8px}
+.hit{text-align:left;display:block;width:100%;padding:12px 14px;border:1px solid var(--line);background:var(--bg);font-weight:500}
+.hit b{display:block;font-size:16px}
+.hit small{display:block;color:var(--mute);font-size:13px;margin:2px 0 4px}
+.hit p{margin:0;font-size:14px;line-height:1.5;color:var(--ink);opacity:.85}
+.hit mark{background:var(--mint);color:#0b0b0b;border-radius:3px;padding:0 2px}
 .modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
 .dlg{background:var(--bg);border-radius:20px;padding:20px;width:min(560px,100%);max-height:100%;overflow:auto}
 .dlg h3{margin:0 0 8px;font-size:20px}
@@ -114,6 +125,7 @@ textarea{width:100%;border:1px solid var(--line);border-radius:14px;padding:14px
 <header>
   <div class="bar">
     <h1>회의록</h1>
+    <button class="ib" id="srchBtn" aria-label="검색"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
     <button class="ib" id="todayBtn" aria-label="오늘로" style="width:auto;padding:0 12px;font-size:14px">오늘</button>
     <label class="datebtn" style="display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px"><span id="dateLabel"></span>&nbsp;▾<input type="date" id="pick" aria-label="날짜 고르기"></label>
     <button class="ib" id="setBtn" aria-label="설정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -180,6 +192,13 @@ textarea{width:100%;border:1px solid var(--line);border-radius:14px;padding:14px
 </main>
 </div>
 
+<div class="modal srch" id="srchDlg" hidden role="dialog" aria-modal="true" aria-label="회의 검색">
+  <div class="dlg">
+    <div class="sbar"><input id="sIn" type="search" placeholder="키워드로 찾기 (제목, 참석자, 내용, 회의록)" enterkeyhint="search" aria-label="검색어"><button id="sClose">닫기</button></div>
+    <div id="sMeta"></div>
+    <div id="sRes"></div>
+  </div>
+</div>
 <div class="modal" id="setDlg" hidden role="dialog" aria-modal="true" aria-labelledby="setT">
   <div class="dlg">
     <h3 id="setT">설정</h3>
@@ -474,6 +493,37 @@ $('delNo').onclick=()=>{$('delBtn').hidden=false;$('confirm').hidden=true};
 $('delYes').onclick=async()=>{const m=meetings[cur];clearTimeout(saveT[m.id]);delete saveT[m.id];delete meetings[m.id];for(const r of m.recs)await DB.delAudio(r.id).catch(()=>{});await DB.del(m.id);delete meetings[m.id];const ms=ofDate(curDate);cur=ms.length?ms[ms.length-1].id:null;renderAll();toast('삭제했어요')};
 $('setBtn').onclick=()=>{$('setDlg').hidden=false};
 $('setClose').onclick=()=>{$('setDlg').hidden=true};
+/* ---------- 키워드 검색 ---------- */
+function snippet(text,words){
+  const low=text.toLowerCase();let at=-1;for(const w of words){const i=low.indexOf(w);if(i>=0&&(at<0||i<at))at=i}
+  if(at<0)return null;const st=Math.max(0,at-30);return (st?'…':'')+text.slice(st,st+120).replace(/\s+/g,' ')+(text.length>st+120?'…':'');
+}
+function markInto(el,text,words){
+  const re=new RegExp('('+words.map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')','gi');
+  text.split(re).forEach((part,i)=>{if(i%2){const m=document.createElement('mark');m.textContent=part;el.append(m)}else if(part)el.append(part)});
+}
+function runSearch(){
+  const q=$('sIn').value.trim().toLowerCase();const box=$('sRes');box.innerHTML='';
+  if(!q){$('sMeta').textContent='찾을 낱말을 적어 주세요. 여러 낱말은 띄어 쓰면 모두 들어간 회의를 찾아요.';return}
+  const words=q.split(/\s+/);
+  const hits=Object.values(meetings).filter(m=>{const all=[m.title,(m.people||[]).join(' '),m.transcript,m.minutes].join('\n').toLowerCase();return words.every(w=>all.includes(w))})
+    .sort((a,b)=>(b.date+b.created).localeCompare(a.date+a.created));
+  $('sMeta').textContent=hits.length?`회의 ${hits.length}건을 찾았어요`:'찾는 내용이 들어간 회의가 없어요';
+  for(const m of hits.slice(0,200)){
+    const b=document.createElement('button');b.className='hit';
+    const t=document.createElement('b');markInto(t,m.title||'제목 없는 회의',words);
+    const sm=document.createElement('small');sm.textContent=label(m.date)+((m.people||[]).length?' · '+m.people.join(', '):'');
+    b.append(t,sm);
+    const where=[['회의록',m.minutes],['받아 적은 내용',m.transcript],['참석자',(m.people||[]).join(', ')]];
+    for(const [name,txt] of where){const sn=txt&&snippet(txt,words);if(sn){const p=document.createElement('p');p.append(name+': ');markInto(p,sn,words);b.append(p);break}}
+    b.onclick=()=>{if(rec.on){toast('녹음을 먼저 끝내 주세요');return}$('srchDlg').hidden=true;curDate=m.date;weekStart=startOfWeek(m.date);cur=m.id;renderAll()};
+    box.append(b);
+  }
+}
+$('srchBtn').onclick=()=>{$('srchDlg').hidden=false;runSearch();$('sIn').focus()};
+$('sClose').onclick=()=>{$('srchDlg').hidden=true};
+$('srchDlg').onclick=e=>{if(e.target.id==='srchDlg')$('srchDlg').hidden=true};
+$('sIn').oninput=runSearch;
 $('expBtn').onclick=()=>exportAll().catch(()=>toast('내보내지 못했어요'));
 $('impBtn').onclick=()=>$('impFile').click();
 $('impFile').onchange=e=>{const f=e.target.files[0];if(f)importAll(f);e.target.value=''};
