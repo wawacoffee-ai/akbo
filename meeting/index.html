@@ -89,6 +89,14 @@ section{padding:18px 22px 60px}
 .r audio{flex:1 1 260px;height:44px}
 .r span{font-size:14px;font-weight:600;min-width:120px}
 .r button{min-height:40px;padding:0 12px;font-size:14px}
+.r .stt{background:var(--mint);color:#0b0b0b}
+#job{margin-top:10px;padding:14px 16px;border-radius:16px;border:2px solid var(--ink)}
+#job b{display:block;font-size:15px}
+#jobMsg{font-size:14px;color:var(--mute);margin:4px 0 10px}
+#jobBar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+#jobBar i{display:block;height:100%;width:0;background:var(--mint2);transition:width .3s}
+#job .btns{margin-top:10px}
+.dlg select{width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;padding:0 10px;background:var(--bg);font-size:16px}
 textarea{width:100%;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--bg);font-size:16px;line-height:1.7;resize:vertical}
 #transcript{min-height:200px}
 #minutes{min-height:260px}
@@ -162,6 +170,8 @@ textarea{width:100%;border:1px solid var(--line);border-radius:14px;padding:14px
       <div class="sec">
         <div class="row"><h3>녹음 파일</h3><span class="meta" id="recMeta"></span></div>
         <div class="recs" id="recs"></div>
+        <div id="job" hidden><b id="jobTitle">녹음 파일을 글로 바꾸는 중</b><div id="jobMsg"></div><div id="jobBar"><i></i></div><div class="btns"><button id="jobStop">멈추기</button></div></div>
+        <p class="note">회의가 끝나면 녹음마다 <b>글로 바꾸기</b>를 눌러 주세요. 스피커로 나온 상대방 목소리까지 녹음 파일에서 받아 적어요. 패드 안에서 처리해서 비용이 들지 않지만, 처음 한 번은 음성 인식 모델을 내려받고 회의 길이에 따라 시간이 걸려요. 그동안 화면을 켜 두세요.</p>
       </div>
 
       <div class="sec">
@@ -202,7 +212,9 @@ textarea{width:100%;border:1px solid var(--line);border-radius:14px;padding:14px
 <div class="modal" id="setDlg" hidden role="dialog" aria-modal="true" aria-labelledby="setT">
   <div class="dlg">
     <h3 id="setT">설정</h3>
-    <p><b>백업</b>: 모든 회의(녹음 포함)를 파일 하나로 내보내거나, 내보낸 파일을 다시 불러올 수 있습니다.</p>
+    <p><b>녹음 파일 받아쓰기 모델</b></p>
+    <select id="modelSel"><option value="onnx-community/whisper-small">보통 (추천, 처음 한 번 약 250~450MB 내려받기)</option><option value="onnx-community/whisper-base">빠름 (덜 정확, 약 100~200MB)</option></select>
+    <p style="margin-top:16px"><b>백업</b>: 모든 회의(녹음 포함)를 파일 하나로 내보내거나, 내보낸 파일을 다시 불러올 수 있습니다.</p>
     <div class="btns"><button id="expBtn">전체 내보내기</button><button id="impBtn">불러오기</button><input type="file" id="impFile" accept=".json,application/json" hidden></div>
     <div class="foot"><button id="setClose" class="pri">닫기</button></div>
   </div>
@@ -288,7 +300,7 @@ async function renderRecs(){
   $('recMeta').textContent=m.recs.length?`${m.recs.length}개 · ${fmt(total)} · ${(size/1048576).toFixed(1)}MB`:'';
   const box=$('recs');
   if(!m.recs.length){box.innerHTML='<div class="empty">아직 녹음이 없습니다.</div>';return}
-  box.innerHTML=m.recs.map((r,i)=>`<div class="r" data-r="${r.id}"><span>${i+1}번 · ${clock(new Date(r.start))} · ${fmt(r.dur)}</span><audio controls preload="metadata"></audio><button data-act="save">파일로 저장</button><button data-act="del" class="danger">지우기</button></div>`).join('');
+  box.innerHTML=m.recs.map((r,i)=>`<div class="r" data-r="${r.id}"><span>${i+1}번 · ${clock(new Date(r.start))} · ${fmt(r.dur)}</span><audio controls preload="metadata"></audio><button data-act="stt" class="stt">글로 바꾸기</button><button data-act="save">파일로 저장</button><button data-act="del" class="danger">지우기</button></div>`).join('');
   for(const r of m.recs){
     const el=box.querySelector(`[data-r="${r.id}"] audio`);if(!el)continue;
     if(!urls[r.id]){const b=await DB.getAudio(r.id).catch(()=>null);if(b)urls[r.id]=URL.createObjectURL(b)}
@@ -484,6 +496,7 @@ $('pasteBtn').onclick=pasteMinutes;
 $('copyBtn').onclick=async()=>{const m=meetings[cur];const t=m.minutes.trim()?`${m.title}\n${label(m.date)}${(m.people||[]).length?'\n참석자: '+m.people.join(', '):''}\n\n${m.minutes}`:m.transcript;try{await navigator.clipboard.writeText(t);toast(m.minutes.trim()?'회의록을 복사했어요':'받아 적은 내용을 복사했어요')}catch(e){toast('복사하지 못했어요')}};
 $('recs').onclick=async e=>{
   const b=e.target.closest('button[data-act]');if(!b)return;const m=meetings[cur];const id=b.closest('[data-r]').dataset.r;const r=m.recs.find(x=>x.id===id);
+  if(b.dataset.act==='stt'){fileSTT(m.id,id);return}
   if(b.dataset.act==='save'){const blob=await DB.getAudio(id);if(!blob){toast('파일이 없어요');return}const ext=/mp4|aac/.test(blob.type)?'m4a':'webm';await share(blob,`${m.date} ${m.title||'회의'} ${m.recs.indexOf(r)+1}.${ext}`)}
   else if(b.dataset.act==='del'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='정말 지우기';setTimeout(()=>{b.dataset.sure='';b.textContent='지우기'},3000);return}
     m.recs=m.recs.filter(x=>x.id!==id);await DB.delAudio(id);if(urls[id]){URL.revokeObjectURL(urls[id]);delete urls[id]}await saveNow(m);renderList();renderDetail()}
@@ -493,6 +506,92 @@ $('delNo').onclick=()=>{$('delBtn').hidden=false;$('confirm').hidden=true};
 $('delYes').onclick=async()=>{const m=meetings[cur];clearTimeout(saveT[m.id]);delete saveT[m.id];delete meetings[m.id];for(const r of m.recs)await DB.delAudio(r.id).catch(()=>{});await DB.del(m.id);delete meetings[m.id];const ms=ofDate(curDate);cur=ms.length?ms[ms.length-1].id:null;renderAll();toast('삭제했어요')};
 $('setBtn').onclick=()=>{$('setDlg').hidden=false};
 $('setClose').onclick=()=>{$('setDlg').hidden=true};
+const getModel=()=>{try{return localStorage.getItem('mm-model')||'onnx-community/whisper-small'}catch(e){return 'onnx-community/whisper-small'}};
+$('modelSel').value=getModel();
+$('modelSel').onchange=e=>{try{localStorage.setItem('mm-model',e.target.value)}catch(err){}};
+
+/* ---------- 녹음 파일 받아쓰기 (패드 안 Whisper) ---------- */
+let worker=null,pending=null,job=null;
+function getWorker(){
+  if(!worker){
+    worker=new Worker('stt-worker.js',{type:'module'});
+    worker.onmessage=e=>{const d=e.data;
+      if(d.type==='download'){if(job){const mb=x=>(x/1048576).toFixed(0);jobUI('음성 인식 모델 내려받는 중 (처음 한 번만) '+mb(d.loaded)+' / '+(d.total?mb(d.total):'?')+'MB',d.total?d.loaded/d.total:0)}return}
+      if(pending){const p=pending;pending=null;d.type==='error'?p.rej(new Error(d.message)):p.res(d)}};
+    worker.onerror=e=>{if(pending){const p=pending;pending=null;p.rej(new Error('받아쓰기 엔진을 시작하지 못했어요'))}worker=null};
+  }
+  return worker;
+}
+const ask=(msg,tr)=>new Promise((res,rej)=>{pending={res,rej};getWorker().postMessage(msg,tr||[])});
+function jobUI(msg,frac){$('job').hidden=false;$('jobMsg').textContent=msg;if(frac!=null)$('jobBar').firstChild.style.width=Math.round(frac*100)+'%'}
+async function decode16k(blob){
+  const buf=await blob.arrayBuffer();
+  const C=window.AudioContext||window.webkitAudioContext;
+  let ctx;try{ctx=new C({sampleRate:16000})}catch(e){ctx=new C()}
+  const ab=await new Promise((res,rej)=>{const p=ctx.decodeAudioData(buf,res,rej);if(p&&p.then)p.then(res,rej)});
+  try{ctx.close()}catch(e){}
+  let src=ab;
+  if(ab.sampleRate!==16000){
+    const off=new OfflineAudioContext(1,Math.ceil(ab.duration*16000),16000);
+    const n=off.createBufferSource();n.buffer=ab;n.connect(off.destination);n.start();src=await off.startRendering();
+  }
+  if(src.numberOfChannels===1)return src.getChannelData(0);
+  const a=src.getChannelData(0),b=src.getChannelData(1),out=new Float32Array(a.length);
+  for(let i=0;i<a.length;i++)out[i]=(a[i]+b[i])/2;return out;
+}
+function splitAudio(x){
+  const sr=16000,out=[];let s=0;
+  while(s<x.length){
+    let e=Math.min(x.length,s+29*sr);
+    if(e<x.length){let best=e,bv=Infinity;for(let p=s+20*sr;p+1600<=e;p+=800){let v=0;for(let k=p;k<p+1600;k+=4)v+=x[k]*x[k];if(v<bv){bv=v;best=p+800}}e=best}
+    out.push([s,e]);s=e;
+  }
+  return out;
+}
+const rmsOf=a=>{let v=0;for(let i=0;i<a.length;i+=8)v+=a[i]*a[i];return Math.sqrt(v/(a.length/8))};
+const HALLU=/^(시청해\s?주셔서 감사합니다|구독과 좋아요|구독 좋아요|MBC 뉴스|감사합니다|다음 영상에서 만나요)[.!]?$/;
+async function fileSTT(mid,rid){
+  if(job){toast('이미 다른 녹음을 글로 바꾸는 중이에요');return}
+  if(rec.on){toast('녹음을 먼저 끝내 주세요');return}
+  const m=meetings[mid];const r=m.recs.find(x=>x.id===rid);const no=m.recs.indexOf(r)+1;
+  job={mid,rid,stop:false};let wake=null;
+  $('jobTitle').textContent=`녹음 ${no}번을 글로 바꾸는 중`;$('jobStop').hidden=false;$('jobStop').textContent='멈추기';
+  try{if(navigator.wakeLock)wake=await navigator.wakeLock.request('screen')}catch(e){}
+  const t0=Date.now();
+  try{
+    jobUI('녹음 파일 여는 중…',0);
+    const blob=await DB.getAudio(rid);if(!blob)throw new Error('녹음 파일이 없어요');
+    const data=await decode16k(blob);
+    jobUI('음성 인식 모델 준비 중… (처음에는 내려받느라 몇 분 걸릴 수 있어요)',0);
+    const ready=await ask({type:'load',model:getModel()});
+    const parts=splitAudio(data);
+    m.transcript=(m.transcript.trim()?m.transcript.replace(/\s+$/,'')+'\n\n':'')+`[녹음 ${no}번 파일 받아쓰기]\n`;
+    if(m.id===cur)$('transcript').value=m.transcript;await saveNow(m);
+    const tStart=Date.now();let done=0;
+    for(const [a,b] of parts){
+      if(job.stop)break;
+      const chunk=data.slice(a,b);const rms=rmsOf(chunk);
+      let text='';
+      if(rms>0.002){const out=await ask({type:'run',id:done,audio:chunk},[chunk.buffer]);text=out.text}
+      if(text&&!(HALLU.test(text)&&rms<0.02)){
+        m.transcript=m.transcript.replace(/\s+$/,'')+`\n[${fmt(a/16000)}] ${text}`;
+        if(m.id===cur&&document.activeElement!==$('transcript')){const ta=$('transcript');ta.value=m.transcript;ta.scrollTop=ta.scrollHeight}
+        queueSave(m);
+      }
+      done++;
+      const per=(Date.now()-tStart)/done,left=Math.round(per*(parts.length-done)/60000);
+      jobUI(`${done} / ${parts.length} 구간 완료 (${ready.device==='webgpu'?'그래픽 가속':'일반'} 모드)`+(done<parts.length?` · 남은 시간 약 ${left<1?'1분 미만':left+'분'}`:''),done/parts.length);
+    }
+    m.transcript=m.transcript.replace(/\s+$/,'')+(job.stop?`\n[받아쓰기 멈춤]`:`\n[받아쓰기 끝]`);
+    r.fileStt=!job.stop;await saveNow(m);if(m.id===cur)$('transcript').value=m.transcript;
+    jobUI(job.stop?'멈췄어요. 여기까지 받아 적은 내용은 저장됐어요.':`다 됐어요. ${Math.max(1,Math.round((Date.now()-t0)/60000))}분 걸렸어요. 아래 ‘받아 적은 내용’에 들어갔어요.`,job.stop?null:1);
+  }catch(e){
+    jobUI('글로 바꾸지 못했어요: '+e.message+' (인터넷 연결과 패드 저장 공간을 확인해 주세요)',null);
+  }
+  try{wake&&wake.release()}catch(e){}
+  job=null;$('jobStop').textContent='닫기';
+}
+$('jobStop').onclick=()=>{if(job){job.stop=true;$('jobStop').textContent='멈추는 중…'}else{$('job').hidden=true}};
 /* ---------- 키워드 검색 ---------- */
 function snippet(text,words){
   const low=text.toLowerCase();let at=-1;for(const w of words){const i=low.indexOf(w);if(i>=0&&(at<0||i<at))at=i}
