@@ -6,8 +6,11 @@ env.useBrowserCache = true;
 
 let asr = null, loadedModel = null, device = null;
 
-async function hasWebGPU() {
-  try { return !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) { return false; }
+async function gpuInfo() {
+  try {
+    const a = navigator.gpu && await navigator.gpu.requestAdapter();
+    return a ? { ok: true, f16: a.features.has('shader-f16') } : { ok: false };
+  } catch (e) { return { ok: false }; }
 }
 
 async function load(model) {
@@ -22,7 +25,10 @@ async function load(model) {
     }
   };
   const tries = [];
-  if (await hasWebGPU()) tries.push({ device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' } });
+  const g = await gpuInfo();
+  // 큰 모델(small)의 fp32 인코더는 350MB 한 파일이라 iPad에서 내려받다 멈춤 → small은 fp16일 때만 그래픽 가속
+  const small = /small/.test(model);
+  if (g.ok && (!small || g.f16)) tries.push({ device: 'webgpu', dtype: { encoder_model: small ? 'fp16' : 'fp32', decoder_model_merged: 'q4' } });
   tries.push({ device: 'wasm', dtype: 'q8' });
   let lastErr = null;
   for (const t of tries) {
